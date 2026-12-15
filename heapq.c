@@ -1,4 +1,4 @@
-#include "py_common.h"
+#include "../python/py_common.h"
 #include <zx.h>
 
 static int item_less(zx_value a, zx_value b) {

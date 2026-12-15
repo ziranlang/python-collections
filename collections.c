@@ -1,4 +1,4 @@
-#include "py_common.h"
+#include "../python/py_common.h"
 #include <zx.h>
 
 static zx_value arr_slice_copy(zx_value arr) {

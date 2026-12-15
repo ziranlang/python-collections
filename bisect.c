@@ -1,4 +1,4 @@
-#include "py_common.h"
+#include "../python/py_common.h"
 
 static int cmp_lt(zx_value a, zx_value b) {
   if (zxv_is_number(a) && zxv_is_number(b)) {
