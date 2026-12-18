@@ -82,16 +82,10 @@ static zx_value py_insort_right(zx_value ctx, zx_value args) {
 }
 
 static void zx_module_init(void) {
-  zxv_export("bisect_left", zxv_bind(py_bisect_left, zxv_undefined()),
-             "(a: any[], x: any, lo?: number, hi?: number, key?: any) => number");
-  zxv_export("bisect_right", zxv_bind(py_bisect_right, zxv_undefined()),
-             "(a: any[], x: any, lo?: number, hi?: number, key?: any) => number");
-  zxv_export("bisect", zxv_bind(py_bisect_right, zxv_undefined()),
-             "(a: any[], x: any, lo?: number, hi?: number, key?: any) => number");
-  zxv_export("insort_left", zxv_bind(py_insort_left, zxv_undefined()),
-             "(a: any[], x: any, lo?: number, hi?: number, key?: any) => null");
-  zxv_export("insort_right", zxv_bind(py_insort_right, zxv_undefined()),
-             "(a: any[], x: any, lo?: number, hi?: number, key?: any) => null");
-  zxv_export("insort", zxv_bind(py_insort_right, zxv_undefined()),
-             "(a: any[], x: any, lo?: number, hi?: number, key?: any) => null");
+  zxv_export("bisect_left", zxv_bind(py_bisect_left, zxv_undefined()));
+  zxv_export("bisect_right", zxv_bind(py_bisect_right, zxv_undefined()));
+  zxv_export("bisect", zxv_bind(py_bisect_right, zxv_undefined()));
+  zxv_export("insort_left", zxv_bind(py_insort_left, zxv_undefined()));
+  zxv_export("insort_right", zxv_bind(py_insort_right, zxv_undefined()));
+  zxv_export("insort", zxv_bind(py_insort_right, zxv_undefined()));
 }

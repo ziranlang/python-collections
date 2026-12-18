@@ -295,17 +295,12 @@ static Value py_merge(Value ctx, Value args) {
 }
 
 static void zx_module_init(void) {
-  zxv_export("merge", zxv_bind(py_merge, zx_null()), "(...inputs: any[]) => any");
-  zxv_export("heappush", zxv_bind(py_heappush, zxv_undefined()),
-             "(heap: any[], item: any) => null");
-  zxv_export("heappop", zxv_bind(py_heappop, zxv_undefined()), "(heap: any[]) => any");
-  zxv_export("heapify", zxv_bind(py_heapify, zxv_undefined()), "(x: any[]) => null");
-  zxv_export("heapreplace", zxv_bind(py_heapreplace, zxv_undefined()),
-             "(heap: any[], item: any) => any");
-  zxv_export("heappushpop", zxv_bind(py_heappushpop, zxv_undefined()),
-             "(heap: any[], item: any) => any");
-  zxv_export("nlargest", zxv_bind(py_nlargest, zxv_undefined()),
-             "(n: number, iterable: any, key?: any) => any[]");
-  zxv_export("nsmallest", zxv_bind(py_nsmallest, zxv_undefined()),
-             "(n: number, iterable: any, key?: any) => any[]");
+  zxv_export("merge", zxv_bind(py_merge, zx_null()));
+  zxv_export("heappush", zxv_bind(py_heappush, zxv_undefined()));
+  zxv_export("heappop", zxv_bind(py_heappop, zxv_undefined()));
+  zxv_export("heapify", zxv_bind(py_heapify, zxv_undefined()));
+  zxv_export("heapreplace", zxv_bind(py_heapreplace, zxv_undefined()));
+  zxv_export("heappushpop", zxv_bind(py_heappushpop, zxv_undefined()));
+  zxv_export("nlargest", zxv_bind(py_nlargest, zxv_undefined()));
+  zxv_export("nsmallest", zxv_bind(py_nsmallest, zxv_undefined()));
 }

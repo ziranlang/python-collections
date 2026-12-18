@@ -1055,19 +1055,13 @@ static Value mapping_class(Value ctor, const char *kind) {
 }
 
 static void zx_module_init(void) {
-  zxv_export("ChainMap", zxv_bind(chain_ctor, zx_null()), "(...maps: any[]) => any");
-  zxv_export("UserDict", zxv_bind(user_dict, zx_null()), "(initial?: any) => any");
-  zxv_export("UserList", zxv_bind(user_list, zx_null()), "(items?: any) => any");
-  zxv_export("UserString", zxv_bind(user_string, zx_null()), "(text: any) => any");
-  zxv_export("deque", zxv_bind(deque_ctor, zxv_undefined()),
-             "(iterable?: any, maxlen?: number | null) => any");
-  zxv_export("Counter", mapping_class(zxv_bind(counter_ctor, zx_null()), "Counter"),
-             "{ (iterable?: any): any; fromkeys(keys: any, value?: any): never }");
-  zxv_export("defaultdict", mapping_class(zxv_bind(dd_ctor, zx_null()), "defaultdict"),
-             "{ (default_factory?: any, items?: any): any; fromkeys(keys: any, "
-             "value?: any): any }");
-  zxv_export("OrderedDict", mapping_class(zxv_bind(od_ctor, zx_null()), "OrderedDict"),
-             "{ (...args: any[]): any; fromkeys(keys: any, value?: any): any }");
-  zxv_export("namedtuple", zxv_bind(namedtuple_ctor, zxv_undefined()),
-             "(typename: string, field_names: any) => any");
+  zxv_export("ChainMap", zxv_bind(chain_ctor, zx_null()));
+  zxv_export("UserDict", zxv_bind(user_dict, zx_null()));
+  zxv_export("UserList", zxv_bind(user_list, zx_null()));
+  zxv_export("UserString", zxv_bind(user_string, zx_null()));
+  zxv_export("deque", zxv_bind(deque_ctor, zxv_undefined()));
+  zxv_export("Counter", mapping_class(zxv_bind(counter_ctor, zx_null()), "Counter"));
+  zxv_export("defaultdict", mapping_class(zxv_bind(dd_ctor, zx_null()), "defaultdict"));
+  zxv_export("OrderedDict", mapping_class(zxv_bind(od_ctor, zx_null()), "OrderedDict"));
+  zxv_export("namedtuple", zxv_bind(namedtuple_ctor, zxv_undefined()));
 }

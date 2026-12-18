@@ -153,13 +153,11 @@ static Value exception(const char *name) {
 }
 
 static void zx_module_init(void) {
-  zxv_export("Empty", exception("Empty"), "(...args: any[]) => any");
-  zxv_export("Full", exception("Full"), "(...args: any[]) => any");
-  zxv_export("ShutDown", exception("ShutDown"), "(...args: any[]) => any");
-  zxv_export("SimpleQueue", zxv_bind(create_queue, zx(SIMPLE)), "() => any");
-  zxv_export("Queue", zxv_bind(create_queue, zx(FIFO)), "(maxsize?: number) => any");
-  zxv_export("LifoQueue", zxv_bind(create_queue, zx(LIFO)),
-             "(maxsize?: number) => any");
-  zxv_export("PriorityQueue", zxv_bind(create_queue, zx(PRIORITY)),
-             "(maxsize?: number) => any");
+  zxv_export("Empty", exception("Empty"));
+  zxv_export("Full", exception("Full"));
+  zxv_export("ShutDown", exception("ShutDown"));
+  zxv_export("SimpleQueue", zxv_bind(create_queue, zx(SIMPLE)));
+  zxv_export("Queue", zxv_bind(create_queue, zx(FIFO)));
+  zxv_export("LifoQueue", zxv_bind(create_queue, zx(LIFO)));
+  zxv_export("PriorityQueue", zxv_bind(create_queue, zx(PRIORITY)));
 }
