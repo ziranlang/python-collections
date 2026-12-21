@@ -1,4 +1,5 @@
 #include "../python/py_common.h"
+#include "../python/py_text.h"
 
 static int cmp_lt(zx_value a, zx_value b) {
   if (zxv_is_number(a) && zxv_is_number(b)) {
@@ -55,7 +56,7 @@ static zx_value bisect_impl(zx_value args, int right, int insort) {
   zx_value xk = !insort || py_absent(key_fn) ? x : zxv_call1(key_fn, x);
   size_t pos = bisect_pos(a, xk, lo, hi, key_fn, right);
   if (insort) {
-    zxv_method3(a, "splice", zxv_number((double)pos), zxv_number(0), x);
+    py_list_insert(a, (double)pos, x);
     return zxv_null();
   }
   return zxv_number((double)pos);

@@ -1,4 +1,5 @@
 #include "../python/py_common.h"
+#include "../python/py_text.h"
 #include <zx.h>
 
 enum { SIMPLE, FIFO, LIFO, PRIORITY };
@@ -48,7 +49,7 @@ static Value enqueue(Value self, Value args) {
   if (mode == PRIORITY) {
     zxv_call2(zxv_import("./heapq.c", "heappush"), data, item);
   } else {
-    zx_method(data, "push", item);
+    zxv_append(data, item);
   }
   if (mode != SIMPLE) {
     zx_set(self, "unfinished_tasks", zx_number(zx_get(self, "unfinished_tasks")) + 1);
@@ -68,7 +69,7 @@ static Value dequeue(Value self, Value args) {
   if (mode == PRIORITY) {
     return zxv_call1(zxv_import("./heapq.c", "heappop"), data);
   }
-  return mode == LIFO ? zx_method(data, "pop") : zx_method(data, "shift");
+  return mode == LIFO ? py_list_pop(data) : py_list_shift(data);
 }
 
 static Value put_nowait(Value self, Value args) {

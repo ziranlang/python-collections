@@ -1,4 +1,6 @@
 #include "../python/py_common.h"
+#include "../python/py_case.h"
+#include "../python/py_text.h"
 #include <zx.h>
 
 static zx_value arr_slice_copy(zx_value arr) {
@@ -28,7 +30,7 @@ static void deque_trim_left(zx_value items, int maxlen) {
     return;
   }
   while ((int)zxv_length(items) > maxlen) {
-    zxv_method0(items, "shift");
+    py_list_shift(items);
   }
 }
 
@@ -37,7 +39,7 @@ static void deque_trim_right(zx_value items, int maxlen) {
     return;
   }
   while ((int)zxv_length(items) > maxlen) {
-    zxv_method0(items, "pop");
+    py_list_pop(items);
   }
 }
 
@@ -47,7 +49,7 @@ static zx_value deque_append(zx_value self, zx_value args) {
   if (maxlen == 0) {
     return zxv_null();
   }
-  zxv_method1(items, "push", zxv_get(args, zxv_number(0)));
+  zxv_append(items, zxv_get(args, zxv_number(0)));
   deque_trim_left(items, maxlen);
   return zxv_null();
 }
@@ -58,7 +60,7 @@ static zx_value deque_appendleft(zx_value self, zx_value args) {
   if (maxlen == 0) {
     return zxv_null();
   }
-  zxv_method1(items, "unshift", zxv_get(args, zxv_number(0)));
+  py_list_insert(items, 0, zxv_get(args, zxv_number(0)));
   deque_trim_right(items, maxlen);
   return zxv_null();
 }
@@ -69,7 +71,7 @@ static zx_value deque_pop(zx_value self, zx_value args) {
   if (zxv_length(items) == 0) {
     py_throw("IndexError", "pop from an empty deque");
   }
-  return zxv_method0(items, "pop");
+  return py_list_pop(items);
 }
 
 static zx_value deque_popleft(zx_value self, zx_value args) {
@@ -78,7 +80,7 @@ static zx_value deque_popleft(zx_value self, zx_value args) {
   if (zxv_length(items) == 0) {
     py_throw("IndexError", "pop from an empty deque");
   }
-  return zxv_method0(items, "shift");
+  return py_list_shift(items);
 }
 
 static zx_value deque_extend(zx_value self, zx_value args) {
@@ -111,7 +113,7 @@ static zx_value deque_rotate(zx_value self, zx_value args) {
     n += len;
   }
   for (int i = 0; i < n; i++) {
-    zxv_method1(items, "unshift", zxv_method0(items, "pop"));
+    py_list_insert(items, 0, py_list_pop(items));
   }
   return zxv_null();
 }
@@ -119,13 +121,13 @@ static zx_value deque_rotate(zx_value self, zx_value args) {
 static zx_value deque_clear(zx_value self, zx_value args) {
   (void)args;
   Value items = zx_get(self, "_items");
-  zx_method(items, "splice", 0, zx_length(items));
+  zxv_splice(items, 0, zx_length(items), zx_undefined());
   return zxv_null();
 }
 
 static zx_value deque_reverse(zx_value self, zx_value args) {
   (void)args;
-  zxv_method0(zxv_get(self, zxv_string("_items")), "reverse");
+  py_list_reverse(zxv_get(self, zxv_string("_items")));
   return zxv_null();
 }
 
@@ -184,15 +186,14 @@ static zx_value deque_insert(zx_value self, zx_value args) {
   if (pos > len) {
     pos = len;
   }
-  zxv_method3(items, "splice", zxv_number((double)pos), zxv_number(0),
-              zxv_get(args, zxv_number(1)));
+  py_list_insert(items, (double)pos, zxv_get(args, zxv_number(1)));
   return zxv_null();
 }
 
 static zx_value deque_remove(zx_value self, zx_value args) {
   zx_value items = zxv_get(self, zxv_string("_items"));
   zx_value idx = deque_index(self, args);
-  zxv_method2(items, "splice", idx, zxv_number(1));
+  zxv_splice(items, zxv_as_number(idx), 1, zxv_undefined());
   return zxv_null();
 }
 
@@ -218,7 +219,7 @@ static zx_value deque_setitem(zx_value self, zx_value args) {
 
 static zx_value deque_iter(zx_value self, zx_value args) {
   (void)args;
-  return zxv_method0(zxv_get(self, zxv_string("_items")), "values");
+  return py_list_iterator(zxv_get(self, zxv_string("_items")));
 }
 
 static zx_value deque_contains(zx_value self, zx_value args) {
@@ -245,7 +246,7 @@ static zx_value deque_str(zx_value self, zx_value args) {
                        : zxv_to_string(v);
     zxv_set(parts, zxv_number((double)i), rep);
   }
-  zx_value body = zxv_method1(parts, "join", zxv_string(", "));
+  zx_value body = py_join(zxv_string(", "), parts);
   return zxv_concat(zxv_string("deque(["), zxv_concat(body, zxv_string("])")));
 }
 
@@ -386,7 +387,7 @@ static zx_value store_len(zx_value self, zx_value args) {
 
 static zx_value store_iter(zx_value self, zx_value args) {
   (void)args;
-  return zxv_method0(zxv_get(self, zxv_string("_keys")), "values");
+  return py_list_iterator(zxv_get(self, zxv_string("_keys")));
 }
 
 static zx_value store_contains(zx_value self, zx_value args) {
@@ -433,9 +434,8 @@ static zx_value store_dict_str(zx_value self, const char *prefix, const char *su
     zxv_set(parts, zxv_number((double)i),
             zxv_concat(ks, zxv_concat(zxv_string(": "), vs)));
   }
-  return zxv_concat(
-      zxv_string(prefix),
-      zxv_concat(zxv_method1(parts, "join", zxv_string(", ")), zxv_string(suffix)));
+  return zxv_concat(zxv_string(prefix),
+                    zxv_concat(py_join(zxv_string(", "), parts), zxv_string(suffix)));
 }
 
 /* ---- Counter ---- */
@@ -525,8 +525,8 @@ static Value map_pop(Value self, Value args) {
     py_throw_val("KeyError", key);
   }
   Value result = zx_get(values, i);
-  zx_method(keys, "splice", i, 1);
-  zx_method(values, "splice", i, 1);
+  zxv_splice(keys, i, 1, zx_undefined());
+  zxv_splice(values, i, 1, zx_undefined());
   return result;
 }
 
@@ -713,7 +713,7 @@ static zx_value dd_ctor(zx_value ctx, zx_value args) {
   zx_set(obj, "__getitem__", zxv_bind(dd_getitem, obj));
   zx_set(obj, "__str__", zxv_bind(dd_str, obj));
   zx_set(obj, "__repr__", zx_get(obj, "__str__"));
-  map_update(obj, zx_method(args, "slice", n ? 1 : 0));
+  map_update(obj, zxv_range(args, n ? 1 : 0, zx_length(args)));
   return obj;
 }
 
@@ -740,14 +740,14 @@ static zx_value od_move_to_end(zx_value self, zx_value args) {
     py_throw("KeyError", "key not found");
   }
   zx_value val = zxv_get(vals, zxv_number((double)idx));
-  zxv_method2(keys, "splice", zxv_number((double)idx), zxv_number(1));
-  zxv_method2(vals, "splice", zxv_number((double)idx), zxv_number(1));
+  zxv_splice(keys, idx, 1, zxv_undefined());
+  zxv_splice(vals, idx, 1, zxv_undefined());
   if (last) {
-    zxv_method1(keys, "push", key);
-    zxv_method1(vals, "push", val);
+    zxv_append(keys, key);
+    zxv_append(vals, val);
   } else {
-    zxv_method1(keys, "unshift", key);
-    zxv_method1(vals, "unshift", val);
+    py_list_insert(keys, 0, key);
+    py_list_insert(vals, 0, val);
   }
   return zxv_null();
 }
@@ -761,8 +761,8 @@ static zx_value od_popitem(zx_value self, zx_value args) {
   if (zxv_length(keys) == 0) {
     py_throw("KeyError", "dictionary is empty");
   }
-  zx_value k = last ? zxv_method0(keys, "pop") : zxv_method0(keys, "shift");
-  zx_value v = last ? zxv_method0(vals, "pop") : zxv_method0(vals, "shift");
+  zx_value k = last ? py_list_pop(keys) : py_list_shift(keys);
+  zx_value v = last ? py_list_pop(vals) : py_list_shift(vals);
   return py_tuple_from_array(zxv_list(k, v));
 }
 
@@ -802,7 +802,7 @@ static zx_value nt_len(zx_value self, zx_value args) {
 
 static zx_value nt_iter(zx_value self, zx_value args) {
   (void)args;
-  return zxv_method0(zxv_get(self, zxv_string("_values")), "values");
+  return py_list_iterator(zxv_get(self, zxv_string("_values")));
 }
 
 static zx_value nt_asdict(zx_value self, zx_value args) {
@@ -834,10 +834,9 @@ static zx_value nt_str(zx_value self, zx_value args) {
     zxv_set(parts, zxv_number((double)i),
             zxv_concat(f, zxv_concat(zxv_string("="), vs)));
   }
-  return zxv_concat(tname,
-                    zxv_concat(zxv_string("("),
-                               zxv_concat(zxv_method1(parts, "join", zxv_string(", ")),
-                                          zxv_string(")"))));
+  return zxv_concat(
+      tname, zxv_concat(zxv_string("("),
+                        zxv_concat(py_join(zxv_string(", "), parts), zxv_string(")"))));
 }
 
 static zx_value nt_instantiate(zx_value meta, zx_value args) {
@@ -915,7 +914,7 @@ static Value user_pop(Value self, Value args) {
   Value data = zx_get(self, "data");
   int idx = norm_index((size_t)zx_length(data),
                        zx_length(args) ? zx_number(zx_get(args, 0)) : -1);
-  return zx_get(zx_method(data, "splice", idx, 1), 0);
+  return zx_get(zxv_splice(data, idx, 1, zx_undefined()), 0);
 }
 
 static Value user_list(Value ctx, Value args) {
@@ -950,11 +949,11 @@ static Value user_string_op(Value ctx, Value args) {
   if (zx_equal(op, "__getitem__")) {
     result = deque_getitem(obj, args);
   } else if (zx_equal(op, "upper")) {
-    result = zx_method(text, "toUpperCase");
+    result = py_upper(text);
   } else if (zx_equal(op, "lower")) {
-    result = zx_method(text, "toLowerCase");
+    result = py_lower(text);
   } else if (zx_equal(op, "strip")) {
-    result = zx_method(text, "trim");
+    result = py_strip(text);
   } else {
     result = zx_join(text, zx_get(args, 0));
   }
@@ -986,8 +985,8 @@ static Value chain_op(Value ctx, Value args) {
   Value self = zx_get(ctx, 0), op = zx_get(ctx, 1), maps = zx_get(self, "maps"),
         first = zx_get(maps, 0), key = zx_get(args, 0);
   if (zx_equal(op, "new_child")) {
-    return chain_ctor(zx_null(), zx_method(zx_list(zx_length(args) ? key : zx_object()),
-                                           "concat", maps));
+    return chain_ctor(
+        zx_null(), py_list_concat(zx_list(zx_length(args) ? key : zx_object()), maps));
   }
   if (zx_equal(op, "__setitem__")) {
     Value value = zx_get(args, 1);

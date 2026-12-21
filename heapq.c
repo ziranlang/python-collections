@@ -1,4 +1,5 @@
 #include "../python/py_common.h"
+#include "../python/py_text.h"
 #include <zx.h>
 
 static int item_less(zx_value a, zx_value b) {
@@ -83,7 +84,7 @@ static zx_value py_heappop(zx_value ctx, zx_value args) {
   if (len == 0) {
     py_throw("IndexError", "index out of range");
   }
-  zx_value lastelt = zxv_method0(heap, "pop");
+  zx_value lastelt = py_list_pop(heap);
   if (len > 1) {
     zx_value returnitem = zxv_get(heap, zxv_number(0));
     zxv_set(heap, zxv_number(0), lastelt);
@@ -246,9 +247,9 @@ static Value merge_next(Value state, Value args) {
         item = zx_method(item, "__iter__");
       }
       if (zxv_is_array(item)) {
-        item = zx_method(item, "values");
+        item = py_list_iterator(item);
       } else if (py_absent(zx_get(item, "next"))) {
-        item = zx_method(py_to_array(item), "values");
+        item = py_list_iterator(py_to_array(item));
       }
       Value entry = zx_props("iterator", item, "order", i);
       if (merge_advance(entry, key)) {
@@ -264,7 +265,7 @@ static Value merge_next(Value state, Value args) {
     return zx_method(zx_get(zx_get(heap, 0), "iterator"), "next");
   } else if (zx_length(heap) > 1) {
     if (!merge_advance(zx_get(heap, 0), key)) {
-      Value last = zx_method(heap, "pop");
+      Value last = py_list_pop(heap);
       zx_set(heap, 0, last);
     }
     merge_sift(heap, 0, reverse);
@@ -286,8 +287,8 @@ static Value py_merge(Value ctx, Value args) {
   int n = (int)py_split_args(args, &kw);
   const char *names[] = {"key", "reverse"};
   py_validate_keywords(kw, 0, names, 2);
-  Value state = zx_props("inputs", zx_method(args, "slice", 0, n), "heap", zx_array(),
-                         "key", py_arg(args, 0, 0, kw, "key", zx_null()), "reverse",
+  Value state = zx_props("inputs", zxv_range(args, 0, n), "heap", zx_array(), "key",
+                         py_arg(args, 0, 0, kw, "key", zx_null()), "reverse",
                          py_arg(args, 0, 0, kw, "reverse", zx_bool(0)));
   Value it = zx_props("next", zxv_bind(merge_next, state));
   zx_set(it, "__iter__", zxv_bind(merge_self, it));
