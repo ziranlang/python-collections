@@ -1,4 +1,4 @@
-#include "../python/py_common.h"
+#include "../python/py_equal.h"
 #include "../python/py_text.h"
 #include <zx.h>
 
@@ -20,13 +20,13 @@ static int item_less(zx_value a, zx_value b) {
     for (size_t i = 0; i < lim; i++) {
       zx_value xa = zxv_get(a, zxv_number((double)i));
       zx_value xb = zxv_get(b, zxv_number((double)i));
-      if (!zxv_equal(xa, xb)) {
+      if (!py_equal(xa, xb)) {
         return item_less(xa, xb);
       }
     }
     return la < lb;
   }
-  return zxv_less_equal(a, b) && !zxv_equal(a, b);
+  return zxv_less_equal(a, b) && !py_equal(a, b);
 }
 
 static void siftdown(zx_value heap, size_t startpos, size_t pos) {

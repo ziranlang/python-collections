@@ -1,4 +1,4 @@
-#include "../python/py_common.h"
+#include "../python/py_equal.h"
 #include "../python/py_text.h"
 
 static int cmp_lt(zx_value a, zx_value b) {
@@ -13,7 +13,7 @@ static int cmp_lt(zx_value a, zx_value b) {
     free(sb);
     return r;
   }
-  return zxv_less_equal(a, b) && !zxv_equal(a, b);
+  return zxv_less_equal(a, b) && !py_equal(a, b);
 }
 
 static size_t bisect_pos(zx_value a, zx_value x, size_t lo, size_t hi, zx_value key_fn,
