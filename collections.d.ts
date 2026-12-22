@@ -1,9 +1,9 @@
 // Generated from the ZX01 image descriptor table.
 export declare function namedtuple(...args: any[]): any;
 
-export const OrderedDict: any;
-export const defaultdict: any;
-export const Counter: any;
+export declare const OrderedDict: any;
+export declare const defaultdict: any;
+export declare const Counter: any;
 
 export declare function deque(...args: any[]): any;
 

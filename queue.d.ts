@@ -7,6 +7,6 @@ export declare function Queue(...args: any[]): any;
 
 export declare function SimpleQueue(...args: any[]): any;
 
-export const ShutDown: any;
-export const Full: any;
-export const Empty: any;
+export declare const ShutDown: any;
+export declare const Full: any;
+export declare const Empty: any;

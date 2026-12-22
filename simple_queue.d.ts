@@ -1,4 +1,4 @@
 // Generated from the ZX01 image descriptor table.
 export declare function SimpleQueue(...args: any[]): any;
 
-export const Empty: any;
+export declare const Empty: any;
