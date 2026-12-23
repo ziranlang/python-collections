@@ -357,6 +357,15 @@ static zx_value store_iter(zx_value self, zx_value args) {
   return py_list_iterator(zxv_get(self, zxv_string("_keys")));
 }
 
+static Value store_reversed(Value self, Value args) {
+  (void)args;
+  Value keys = zx_get(self, "_keys"), out = zx_array();
+  for (int i = (int)zx_length(keys) - 1; i >= 0; i--) {
+    zxv_append(out, zx_get(keys, i));
+  }
+  return py_list_iterator(out);
+}
+
 static zx_value store_contains(zx_value self, zx_value args) {
   return zxv_boolean(py_store_find(self, zxv_get(args, zxv_number(0))) >= 0);
 }
@@ -590,6 +599,7 @@ static Value mapping(const char *kind) {
   zx_set(obj, "fromkeys", zxv_bind(map_fromkeys, type));
   zx_set(obj, "__len__", zxv_bind(store_len, obj));
   zx_set(obj, "__iter__", zxv_bind(store_iter, obj));
+  zx_set(obj, "__reversed__", zxv_bind(store_reversed, obj));
   zx_set(obj, "__contains__", zxv_bind(store_contains, obj));
   zx_set(obj, "__setitem__", zxv_bind(store_setitem, obj));
   return obj;
