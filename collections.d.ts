@@ -11,6 +11,5 @@ export declare function UserString(...args: any[]): any;
 
 export declare function UserList(...args: any[]): any;
 
-export declare function UserDict(...args: any[]): any;
-
-export declare function ChainMap(...args: any[]): any;
+export declare const UserDict: any;
+export declare const ChainMap: any;
