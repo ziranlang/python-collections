@@ -1,4 +1,5 @@
 #include "../python/py_index.h"
+#include "../python-string/py_unicode.h"
 #include "../python/py_case.h"
 #include "../python/py_text.h"
 #include <zx.h>
@@ -1043,7 +1044,7 @@ static Value user_list_copy(Value self, Value args) {
 
 static int user_less(Value a, Value b) {
   if (zxv_is_string(a) && zxv_is_string(b)) {
-    return zx_number(zx_call(zx_import("ziran/python/strings.c", "compare"), a, b)) < 0;
+    return zx_number(zx_call(zx_import("../python/strings.c", "compare"), a, b)) < 0;
   }
   if (zxv_is_number(a) && zxv_is_number(b)) {
     return zx_number(a) < zx_number(b);
@@ -1145,25 +1146,34 @@ static Value user_splitlines(Value text, Value args) {
   if (!zxv_is_number(keep) && !zx_equal(zxv_typeof(keep), "boolean")) {
     py_throw("TypeError", "keepends must be an integer");
   }
-  Value out = zx_array();
-  int start = 0, length = (int)zx_length(text);
-  for (int i = 0; i < length; ++i) {
-    unsigned ch = zxv_char_code(text, i);
-    if (!((ch >= 10 && ch <= 13) || (ch >= 28 && ch <= 30) || ch == 0x85 ||
-          ch == 0x2028 || ch == 0x2029)) {
-      continue;
-    }
-    int end = i;
-    if (ch == 13 && i + 1 < length && zxv_char_code(text, i + 1) == 10) {
-      ++i;
-    }
-    zxv_append(out, zxv_units(text, start, (zx_truth(keep) ? i + 1 : end) - start));
-    start = i + 1;
+  return py_split_lines(text, zx_truth(keep), 0);
+}
+
+static Value user_maketrans(Value ctx, Value args) {
+  (void)ctx;
+  return py_translation_table(args, 0);
+}
+
+static Value user_encode(Value text, Value args) {
+  Value kw;
+  size_t n = py_split_args(args, &kw);
+  if (n > 2) {
+    py_throw("TypeError", "encode() expects an encoding and error policy");
   }
-  if (start < length) {
-    zxv_append(out, zxv_units(text, start, length - start));
+  if (!py_absent(kw)) {
+    Value names = zxv_keys(kw);
+    for (int i = 0; i < zx_length(names); ++i) {
+      Value name = zx_get(names, i);
+      if (!(zx_equal(name, "encoding") ? !n : zx_equal(name, "errors") && n < 2)) {
+        py_throw("TypeError", "invalid or duplicate argument to encode()");
+      }
+    }
   }
-  return out;
+  Value encoding = py_arg(args, n, 0, kw, "encoding", zx_null());
+  Value errors = py_arg(args, n, 1, kw, "errors", zx_null());
+  return zx_call(zxv_import("../python-codecs/codecs.c", "encode"), text,
+                 py_absent(encoding) ? zx("utf-8") : encoding,
+                 py_absent(errors) ? zx("strict") : errors);
 }
 
 static Value user_string_op(Value ctx, Value args) {
@@ -1174,10 +1184,30 @@ static Value user_string_op(Value ctx, Value args) {
   Value result;
   if (zx_equal(op, "__getitem__")) {
     result = deque_getitem(obj, args);
-  } else if (zx_equal(op, "upper")) {
-    result = py_upper(text);
-  } else if (zx_equal(op, "lower")) {
-    result = py_lower(text);
+  } else if (zx_char_code(op, 0) == 'i' && zx_char_code(op, 1) == 's') {
+    if (zx_length(args)) {
+      py_throw("TypeError", "text predicates take no arguments");
+    }
+    return py_text_predicate(op, text);
+  } else if (zx_equal(op, "encode")) {
+    return user_encode(text, args);
+  } else if (zx_equal(op, "format") || zx_equal(op, "format_map")) {
+    if (zx_equal(op, "format_map") && zx_length(args) != 1) {
+      py_throw("TypeError", "format_map() expects one mapping");
+    }
+    return py_brace_format(text, args, zx_equal(op, "format_map"));
+  } else if (zx_equal(op, "translate")) {
+    if (zx_length(args) != 1 || py_absent(zx_get(args, 0))) {
+      py_throw("TypeError", "translate() expects one mapping");
+    }
+    result = py_translate(text, zx_get(args, 0), zx_null(), 0);
+  } else if (zx_equal(op, "upper") || zx_equal(op, "lower") ||
+             zx_equal(op, "casefold") || zx_equal(op, "capitalize") ||
+             zx_equal(op, "title") || zx_equal(op, "swapcase")) {
+    if (zx_length(args)) {
+      py_throw("TypeError", "case conversions take no arguments");
+    }
+    result = py_text_case(op, text);
   } else if (zx_equal(op, "__add__")) {
     result = zx_join(text, user_string_value(zx_get(args, 0)));
   } else if (zx_equal(op, "join")) {
@@ -1198,8 +1228,8 @@ static Value user_string_op(Value ctx, Value args) {
     for (int i = 0; i < unwrap && i < zx_length(args); ++i) {
       zx_set(operands, i, user_string_value(zx_get(args, i)));
     }
-    result = zx_call(zxv_import("ziran/python/string_methods.c", "method"), text, op,
-                     operands);
+    result =
+        zx_call(zxv_import("../python/string_methods.c", "method"), text, op, operands);
     if (!zxv_is_string(result)) {
       return result;
     }
@@ -1217,13 +1247,18 @@ static Value user_string(Value ctx, Value args) {
       zx_props("data", text, "_items", py_to_array(text), "$userString", zx_bool(1));
   zx_set(self, "__len__", zxv_bind(deque_len, self));
   zx_set(self, "__iter__", zxv_bind(deque_iter, self));
+  zx_set(self, "maketrans", zxv_bind(user_maketrans, zx_null()));
   static const char *const ops[] = {
       "__str__",   "__getitem__",  "__add__",      "upper",    "lower",
       "strip",     "center",       "count",        "endswith", "expandtabs",
       "find",      "index",        "join",         "ljust",    "lstrip",
       "partition", "removeprefix", "removesuffix", "replace",  "rfind",
       "rindex",    "rjust",        "rpartition",   "rsplit",   "rstrip",
-      "split",     "splitlines",   "startswith",   "zfill"};
+      "split",     "splitlines",   "startswith",   "zfill",    "isalnum",
+      "isalpha",   "isascii",      "isdecimal",    "isdigit",  "isidentifier",
+      "islower",   "isnumeric",    "isprintable",  "isspace",  "istitle",
+      "isupper",   "title",        "capitalize",   "swapcase", "casefold",
+      "format",    "format_map",   "encode",       "translate"};
   for (size_t i = 0; i < sizeof(ops) / sizeof(ops[0]); i++) {
     zx_set(self, ops[i], zxv_bind(user_string_op, zx_list(self, ops[i])));
   }
@@ -1423,7 +1458,9 @@ static void zx_module_init(void) {
   zxv_export("ChainMap", mapping_class(zxv_bind(chain_ctor, zx_null()), "ChainMap"));
   zxv_export("UserDict", mapping_class(zxv_bind(user_dict, zx_null()), "UserDict"));
   zxv_export("UserList", zxv_bind(user_list, zx_null()));
-  zxv_export("UserString", zxv_bind(user_string, zx_null()));
+  Value string_class = zxv_bind(user_string, zx_null());
+  zx_set(string_class, "maketrans", zxv_bind(user_maketrans, zx_null()));
+  zxv_export("UserString", string_class);
   zxv_export("deque", zxv_bind(deque_ctor, zxv_undefined()));
   zxv_export("Counter", mapping_class(zxv_bind(counter_ctor, zx_null()), "Counter"));
   zxv_export("defaultdict", mapping_class(zxv_bind(dd_ctor, zx_null()), "defaultdict"));

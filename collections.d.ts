@@ -7,7 +7,7 @@ export declare const Counter: any;
 
 export declare function deque(...args: any[]): any;
 
-export declare function UserString(...args: any[]): any;
+export declare const UserString: any;
 
 export declare function UserList(...args: any[]): any;
 
