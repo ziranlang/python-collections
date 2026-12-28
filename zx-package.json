@@ -4,9 +4,9 @@
   "license": "BSD-3-Clause",
   "description": "Python interfaces for collections, heapq, bisect, queue, simple_queue.",
   "dependencies": {
-    "ziran/python": "27d16f7f8b527bad78b42fbfe32cf3999e2786b8",
-    "ziran/python-codecs": "6987f1c88c69f0f46b492b04b30445a70701ce5a",
-    "ziran/python-string": "1e75c3503f87bd60054f342841830ba864d2ab29",
+    "ziran/python": "dc0796b48c8a293ecb83e21b51dfad744710f855",
+    "ziran/python-codecs": "0c6df6ea80f2bc0971ba399c9548b7d7cee47489",
+    "ziran/python-string": "39c84078c63513c56fb87727f52558e7b87cd781",
     "ziran/text": "bd30b7e4919ee131d0aa89a0409e5dfde138c41c"
   },
   "entries": {
