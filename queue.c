@@ -19,7 +19,7 @@ static void raise_queue_error(const char *kind) {
 
 static Value size(Value self, Value args) {
   (void)args;
-  return zx(zx_length(zx_get(self, "$items")));
+  return zx(zx_length(zx_get(self, "$items")) - zx_number(zx_get(self, "$head")));
 }
 
 static Value empty(Value self, Value args) {
@@ -31,32 +31,66 @@ static Value full(Value self, Value args) {
   return zx_bool(limit > 0 && zx_number(size(self, args)) >= limit);
 }
 
-/* Blocking on an empty queue or unavailable slot requires a scheduler.
- * Never report a timeout or successful operation without one. */
-static void unavailable(Value args, size_t index, const char *kind) {
-  Value kw;
-  size_t n = py_split_args(args, &kw);
-  Value block = py_arg(args, n, index, kw, "block", zx_bool(1));
-  Value timeout = py_arg(args, n, index + 1, kw, "timeout", zx_null());
-  if (!py_truth(block) || (py_is_real(timeout) && zx_number(timeout) == 0)) {
-    raise_queue_error(kind);
+/* A negative timeout is invalid even when the operation can proceed.
+ * Only a call that would actually wait needs a scheduler. */
+static void check_wait(Value block, Value timeout, int blocked, const char *kind) {
+  if (!py_truth(block)) {
+    if (blocked) {
+      raise_queue_error(kind);
+    }
+    return;
   }
-  if (!py_absent(timeout) && zx_number(timeout) < 0) {
-    py_throw("ValueError", "timeout must be non-negative");
+  if (!py_absent(timeout)) {
+    if (!py_is_real(timeout)) {
+      py_throw_val("TypeError", zx_join("'<' not supported between instances of '",
+                                        py_type_name(timeout), "' and 'int'"));
+    }
+    double seconds = zx_number(timeout);
+    if (seconds < 0) {
+      py_throw("ValueError", "'timeout' must be a non-negative number");
+    }
+    if (blocked && seconds == 0) {
+      raise_queue_error(kind);
+    }
   }
-  py_throw("NotImplementedError", "blocking queue waits require a scheduler");
+  if (blocked) {
+    py_throw("NotImplementedError", "blocking queue waits require a scheduler");
+  }
+}
+
+/* Clearing consumed slots releases references immediately. Copy the live
+ * suffix only after at least as many slots have been consumed as remain. */
+static Value fifo_take(Value self, Value data) {
+  size_t head = (size_t)zx_number(zx_get(self, "$head"));
+  size_t length = (size_t)zx_length(data);
+  Value item = zx_get(data, head);
+  head++;
+  if (head == length) {
+    zx_set(self, "$items", zx_array());
+    head = 0;
+  } else if (head >= 64 && head >= length - head) {
+    zx_set(self, "$items", zx_method(data, "slice", head));
+    head = 0;
+  } else {
+    zx_set(data, head - 1, zx_null());
+  }
+  zx_set(self, "$head", head);
+  return item;
 }
 
 static Value enqueue(Value self, Value args) {
   if (zx_truth(zx_get(self, "is_shutdown"))) {
     raise_queue_error("ShutDown");
   }
-  if (zx_truth(full(self, args))) {
-    unavailable(args, 1, "Full");
-  }
   Value kw;
   size_t n = py_split_args(args, &kw);
   Value item = py_require_arg(args, n, 0, kw, "item");
+  double limit = zx_number(zx_get(self, "maxsize"));
+  if (limit > 0) {
+    check_wait(py_arg(args, n, 1, kw, "block", zx_bool(1)),
+               py_arg(args, n, 2, kw, "timeout", zx_null()),
+               zx_number(size(self, args)) >= limit, "Full");
+  }
   Value data = zx_get(self, "$items");
   int mode = (int)zx_number(zx_get(self, "$mode"));
   if (mode == PRIORITY) {
@@ -64,36 +98,73 @@ static Value enqueue(Value self, Value args) {
   } else {
     zxv_append(data, item);
   }
-  if (mode != SIMPLE) {
-    zx_set(self, "unfinished_tasks", zx_number(zx_get(self, "unfinished_tasks")) + 1);
-  }
+  zx_set(self, "unfinished_tasks", zx_number(zx_get(self, "unfinished_tasks")) + 1);
   return zx_null();
 }
 
 static Value dequeue(Value self, Value args) {
   Value data = zx_get(self, "$items");
-  if (!zx_length(data)) {
-    if (zx_truth(zx_get(self, "is_shutdown"))) {
-      raise_queue_error("ShutDown");
-    }
-    unavailable(args, 0, "Empty");
+  int blocked = !zx_length(data);
+  if (blocked && zx_truth(zx_get(self, "is_shutdown"))) {
+    raise_queue_error("ShutDown");
   }
+  Value kw;
+  size_t n = py_split_args(args, &kw);
+  check_wait(py_arg(args, n, 0, kw, "block", zx_bool(1)),
+             py_arg(args, n, 1, kw, "timeout", zx_null()), blocked, "Empty");
   int mode = (int)zx_number(zx_get(self, "$mode"));
   if (mode == PRIORITY) {
     return zxv_call1(zxv_import("./heapq.c", "heappop"), data);
   }
-  return mode == LIFO ? py_list_pop(data) : py_list_shift(data);
+  return mode == LIFO ? py_list_pop(data) : fifo_take(self, data);
+}
+
+/* Queue's nowait methods have Python signatures, unlike SimpleQueue's
+ * builtins. Reject bad calls before inspecting or changing queue state. */
+static Value nowait_args(Value args, int put) {
+  Value kw;
+  size_t n = py_split_args(args, &kw);
+  const char *method = put ? "Queue.put_nowait()" : "Queue.get_nowait()";
+  if (!py_absent(kw)) {
+    Value keys = zxv_keys(kw);
+    for (size_t i = 0; i < (size_t)zx_length(keys); i++) {
+      Value key = zx_get(keys, i);
+      if (!put || !zx_equal(key, "item")) {
+        py_throw_val(
+            "TypeError",
+            zx_join(method, " got an unexpected keyword argument '", key, "'"));
+      }
+      if (n) {
+        py_throw("TypeError",
+                 "Queue.put_nowait() got multiple values for argument 'item'");
+      }
+    }
+  }
+  if (n > (size_t)put) {
+    py_throw_val("TypeError", zx_join(method,
+                                      put ? " takes 2 positional arguments but "
+                                          : " takes 1 positional argument but ",
+                                      py_digits(n + 1), " were given"));
+  }
+  if (!put) {
+    return zx_null();
+  }
+  Value item = py_arg(args, n, 0, kw, "item", zx_undefined());
+  if (zx_equal(item, zx_undefined())) {
+    py_throw("TypeError",
+             "Queue.put_nowait() missing 1 required positional argument: 'item'");
+  }
+  return item;
 }
 
 static Value put_nowait(Value self, Value args) {
-  if (zx_length(args) != 1) {
-    py_throw("TypeError", "put_nowait expects an item");
-  }
-  return enqueue(self, zx_list(zx_get(args, 0), zx_bool(0)));
+  return enqueue(self, zx_list(nowait_args(args, 1), zx_bool(0)));
 }
 
 static Value get_nowait(Value self, Value args) {
-  (void)args;
+  if (zx_length(args)) {
+    nowait_args(args, 0);
+  }
   return dequeue(self, zx_list(zx_bool(0)));
 }
 
@@ -121,8 +192,9 @@ static Value shutdown_queue(Value self, Value args) {
   zx_set(self, "is_shutdown", zx_bool(1));
   if (zx_truth(py_arg(args, n, 0, kw, "immediate", zx_bool(0)))) {
     double pending =
-        zx_number(zx_get(self, "unfinished_tasks")) - zx_length(zx_get(self, "$items"));
+        zx_number(zx_get(self, "unfinished_tasks")) - zx_number(size(self, args));
     zx_set(self, "unfinished_tasks", pending < 0 ? 0 : pending);
+    zx_set(self, "$head", 0);
     zx_set(self, "$items", zx_array());
   }
   return zx_null();
@@ -198,6 +270,32 @@ static Value simple_timeout(Value timeout) {
   return zx(seconds);
 }
 
+/* Bound nonblocking calls need neither a wait policy nor a temporary
+ * positional argument list. Keep keyword validation for put_nowait(item=...). */
+static Value simple_take(Value self, Value args) {
+  if (zx_length(args)) {
+    py_throw("TypeError", "get_nowait() takes no arguments");
+  }
+  Value data = zx_get(self, "$items");
+  if (!zx_length(data)) {
+    raise_queue_error("Empty");
+  }
+  return fifo_take(self, data);
+}
+
+static Value simple_put_nowait(Value self, Value args) {
+  Value kw;
+  size_t n = py_split_args(args, &kw);
+  if (n == 1 && py_absent(kw)) {
+    zxv_append(zx_get(self, "$items"), zx_get(args, 0));
+  } else {
+    size_t keys = py_absent(kw) ? 0 : (size_t)zx_length(zxv_keys(kw));
+    simple_arguments(zx("put_nowait"), n, kw, keys);
+    zxv_append(zx_get(self, "$items"), py_arg(args, n, 0, kw, "item", zx_null()));
+  }
+  return zx_null();
+}
+
 /* The bound and class-level forms share the same argument checks. A method
  * taken from the class must receive a SimpleQueue as its first argument. */
 static Value simple_method(Value context, Value args) {
@@ -231,14 +329,12 @@ static Value simple_method(Value context, Value args) {
     return zx_equal(name, "empty") ? empty(self, args) : size(self, args);
   }
   if (zx_equal(name, "get_nowait")) {
-    if (n || keys) {
-      py_throw("TypeError", "get_nowait() takes no arguments");
-    }
-    return get_nowait(self, args);
+    return simple_take(self, args);
   }
   simple_arguments(name, n, kw, keys);
   if (!zx_equal(name, "get")) {
-    return enqueue(self, args);
+    zxv_append(zx_get(self, "$items"), py_arg(args, n, 0, kw, "item", zx_null()));
+    return zx_null();
   }
   Value block = py_arg(args, n, 0, kw, "block", zx_bool(1));
   Value timeout = py_arg(args, n, 1, kw, "timeout", zx_null());
@@ -250,12 +346,18 @@ static Value simple_method(Value context, Value args) {
 static void bind_simple_methods(Value target, Value receiver) {
   for (size_t i = 0; i < sizeof simple_methods / sizeof simple_methods[0]; i++) {
     const char *name = simple_methods[i];
-    zx_set(target, name, zxv_bind(simple_method, zx_list(receiver, name)));
+    if (!py_absent(receiver) && zx_equal(zx(name), "get_nowait")) {
+      zx_set(target, name, zxv_bind(simple_take, receiver));
+    } else if (!py_absent(receiver) && zx_equal(zx(name), "put_nowait")) {
+      zx_set(target, name, zxv_bind(simple_put_nowait, receiver));
+    } else {
+      zx_set(target, name, zxv_bind(simple_method, zx_list(receiver, name)));
+    }
   }
 }
 
 static Value create_queue(Value mode, Value args) {
-  Value self = zx_props("$mode", mode, "$items", zx_array());
+  Value self = zx_props("$mode", mode, "$items", zx_array(), "$head", 0);
   if (zx_equal(mode, SIMPLE)) {
     if (zx_length(args)) {
       py_throw("TypeError", "SimpleQueue takes no arguments");
