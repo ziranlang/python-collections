@@ -5,8 +5,8 @@
   "description": "Python interfaces for collections, heapq, bisect, queue, simple_queue.",
   "dependencies": {
     "ziran/python": "8f657dcaf10e5a9c91027f6801aa589569a1e166",
-    "ziran/python-codecs": "b2e5a4dec159293ef5b0a4d4d93ced3e20f87d35",
-    "ziran/python-string": "2b7f44e072e45a9f139fd406d85febcda6fa699f",
+    "ziran/python-codecs": "8874c929759256a84a99417aa74c0050dd9b3bf7",
+    "ziran/python-string": "305c7b804c7191c35bd26ef7ca5d25e069bb191b",
     "ziran/text": "b4b18e681b5e3b39352627aade4daae32b15e997"
   },
   "entries": {
